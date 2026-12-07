@@ -412,6 +412,10 @@ namespace @STEM@ {
     /*support*/ {
 @ROWS@
     },
+    // 2026.50.x: every backend row names its author, publisher and licence (shown by `lemonade backends`).
+    /*about*/ {
+        {"system", {"@ABOUT@", "@AUTHOR@", "NautiK9", "@LICENSE@", "@PROJECT_URL@"}},
+    },
     /*supported_modes*/ {@MODES@},
     /*required_checkpoints*/ {"main"},
     /*default_capabilities*/ {},
@@ -572,7 +576,7 @@ void @CLS@::load(const std::string& model_name, const ModelInfo& model_info,
     for (auto& kv : command.env) {
         kv.second = fill(kv.second, checkpoint, port_, device);
     }
-    command.port = port_;
+@BUNDLE_ENV@    command.port = port_;
     command.ready_endpoint = kReadyPath;
 
     LOG(INFO, "@TAG@") << "Starting " << executable << " for " << checkpoint << " on port " << port_
@@ -755,6 +759,10 @@ fn descriptor_h(s: &Map<String, Value>) -> String {
             ("ROWS", &rows.join("\n")),
             ("MODES", &modes),
             ("CKKIND", s["checkpoint"]["kind"].as_str().unwrap()),
+            ("ABOUT", &lit(s.get("about").and_then(|v| v.as_str()).unwrap_or(s["display_name"].as_str().unwrap()))),
+            ("AUTHOR", &lit(s.get("author").and_then(|v| v.as_str()).unwrap_or("festeraeb"))),
+            ("LICENSE", &lit(s.get("license").and_then(|v| v.as_str()).unwrap_or("MIT OR Apache-2.0"))),
+            ("PROJECT_URL", &lit(s.get("project_url").and_then(|v| v.as_str()).unwrap_or("https://github.com/festeraeb"))),
         ],
     )
 }
@@ -769,6 +777,22 @@ fn server_cpp(s: &Map<String, Value>) -> String {
     let tag = s["class_prefix"].as_str().unwrap();
     let cls = format!("{tag}Server");
     let r = s["ready"].as_object().unwrap();
+    let bundle_env: String = if s.get("bundle_layout").and_then(|v| v.as_bool()).unwrap_or(false) {
+        r#"    // Bundle layout: <root>/bin/<engine>, <root>/lib (NVRTC and friends), <root>/cuda-path (libdevice).
+    {
+        std::error_code ec;
+        const fs::path root = fs::weakly_canonical(fs::path(executable), ec).parent_path().parent_path();
+        if (fs::is_directory(root / "lib", ec)) {
+            const char* old = std::getenv("LD_LIBRARY_PATH");
+            command.env.push_back({"LD_LIBRARY_PATH", (root / "lib").string() + ((old && *old) ? std::string(":") + old : std::string())});
+        }
+        if (fs::is_directory(root / "cuda-path", ec)) command.env.push_back({"CUDA_PATH", (root / "cuda-path").string()});
+    }
+"#
+        .to_string()
+    } else {
+        String::new()
+    };
     let mut env_lines = String::new();
     if let Some(Value::Object(env)) = s.get("env") {
         for (k, v) in env {
@@ -815,6 +839,7 @@ fn server_cpp(s: &Map<String, Value>) -> String {
             ("ERROR_VALUES", &error_values),
             ("TPATH", &tpath),
             ("ENV_LINES", &env_lines),
+            ("BUNDLE_ENV", &bundle_env),
             ("COMPLETION", completion),
             ("WHAT", &what),
             ("IS_DL", &is_dl),

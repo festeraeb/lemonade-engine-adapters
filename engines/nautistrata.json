@@ -2,26 +2,58 @@
   "recipe": "nautistrata",
   "stem": "nautistrata",
   "class_prefix": "NautiStrata",
-  "display_name": "Nauti-Strata (PolyStrata build for Pascal and AVX-only CPUs)",
+  "display_name": "Nauti-Strata (strata-poly, MoE GGUF on one NVIDIA GPU)",
   "binary": "nautistrata-serve",
   "spec_version": 1,
-  "args": ["--engine", "strata", "--config", "{model}", "--host", "127.0.0.1", "--port", "{port}", "--gpu", "{device}"],
+  "args": [
+    "--model",
+    "{model}",
+    "--port",
+    "{port}",
+    "--gpu",
+    "{device}"
+  ],
   "env": {
     "CUDA_DEVICE_ORDER": "PCI_BUS_ID"
   },
   "default_device": "gpu",
   "support": [
-    {"os": ["linux"], "devices": {"nvidia_gpu": ["sm_60", "sm_61", "sm_75", "sm_86"]},
-     "note": "NVIDIA GPU, GTX 10-series or newer, 8 GB or more, CUDA 12 driver. strata-poly calls cudaStreamCreate at start: no CUDA device, no engine (the CPU only holds the experts that do not fit in VRAM)."}
+    {
+      "os": [
+        "linux"
+      ],
+      "devices": {
+        "nvidia_gpu": [
+          "sm_60",
+          "sm_61",
+          "sm_75",
+          "sm_86"
+        ]
+      },
+      "note": "NVIDIA GPU, GTX 10-series or newer, 8 GB or more, CUDA 12 driver. strata-poly calls cudaStreamCreate at start: no CUDA device, no engine (the CPU only holds the experts that do not fit in VRAM)."
+    }
   ],
-  "modes": ["chat"],
-  "checkpoint": {"kind": "file"},
-  "ready": {"path": "/health", "timeout_s": 1800, "json_field": "status", "ready_values": ["ok"]},
-  "identity": {"owned_by": "polystrata", "unreported": true},
+  "modes": [
+    "chat"
+  ],
+  "checkpoint": {
+    "kind": "file"
+  },
+  "ready": {
+    "path": "/health",
+    "timeout_s": 1800,
+    "json_field": "status",
+    "ready_values": [
+      "ok"
+    ]
+  },
+  "identity": {
+    "owned_by": "polystrata"
+  },
   "completion": true,
   "notes": [
-    "Nauti-Strata 0.1.44.1 (github.com/festeraeb/Nauti-Strata, catalogue id nautistrata, the Stand bundle). `nautistrata-serve` is a one-line wrapper on lemond's PATH: exec <install>/venv/bin/python <install>/serve/server.py \"$@\" (the Stand's stand/start.sh does the same after writing strata-stand.json).",
-    "{model} is the run config the Stand writes (`strata-stand.json`: exe bin/strata-poly-avx2, args --model <gguf>, tokenizer, model_name, lib_dirs).",
-    "Same server as PolyStrata, so /v1/models has no owned_by; identity.unreported is set so the plane skips its identity check (refused at load without it, measured 2026-11-10). One-line fix in serve/server.py: add \"owned_by\": \"polystrata\" to the /v1/models objects, then set it here."
+    "Native backend for the launch fork (Lemonade v2026.50.7). `nautistrata-serve` ships in the bundle (Nauti-Strata tools/lemonade/nautistrata-serve): it writes strata-poly's run config for the GGUF and starts Nauti-Strata's OpenAI server (terminal/serve/server.py) on the port lemond picked.",
+    "{model} is the GGUF. The model's HF tokenizer files (vocab.json, merges.txt, tokenizer.json) must sit in a `tokenizer/` folder beside it, or NAUTISTRATA_TOKENIZER names the folder.",
+    "Families by general.architecture (src/poly/engine.cpp): qwen35moe, qwen4exp, lfm2moe, flint, kolibri1 and others; not every GGUF loads."
   ]
 }

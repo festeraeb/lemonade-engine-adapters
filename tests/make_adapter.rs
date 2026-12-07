@@ -125,3 +125,25 @@ fn register_is_idempotent() {
     assert!(t.contains("    \"llamacpp|llamacpp\"\n    \"freetoken|freetoken\"\n)"));
     std::fs::remove_dir_all(&d).ok();
 }
+
+#[test]
+fn descriptor_has_the_2026_50_about_row() {
+    // 2026.50.x added `about` (a map keyed by backend) between `support` and `supported_modes`;
+    // without it the next positional initialiser ({"chat"}) fails to convert (measured on v2026.50.7).
+    let f = files();
+    let h = &f["src/cpp/include/lemon/backends/freetoken/freetoken.h"];
+    let about = h.find("/*about*/").expect("about row");
+    assert!(about > h.find("/*support*/").unwrap());
+    assert!(about < h.find("/*supported_modes*/").unwrap());
+    assert!(h.contains(r#"{"system", {"#));
+}
+
+#[test]
+fn bundle_layout_adds_library_and_cuda_path_env() {
+    let mut s = base_spec();
+    s["bundle_layout"] = json!(true);
+    let f: std::collections::BTreeMap<String, String> = render(&s).unwrap().into_iter().collect();
+    let c = &f["src/cpp/server/backends/freetoken/freetoken_server.cpp"];
+    assert!(c.contains(r#""LD_LIBRARY_PATH""#) && c.contains(r#""CUDA_PATH""#));
+    assert!(!files()["src/cpp/server/backends/freetoken/freetoken_server.cpp"].contains(r#""CUDA_PATH""#));
+}

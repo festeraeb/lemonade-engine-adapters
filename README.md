@@ -1,7 +1,7 @@
 # lemonade-engine-adapters
 
 One JSON spec per engine, turned into a native backend for our Lemonade fork ([Iced Lemon Cake](https://github.com/festeraeb/lemonade-iced-lemcake),
-Lemonade 2026.43.x backend API). The engine
+Lemonade 2026.43.x backend API; regenerated against v2026.50.7 on 2026-12-07, see below). The engine
 then lists in `lemonade backends`, registers with `/api/v1/pull`, loads, unloads and routes like
 any built-in model. Part of NautiK9 Lemonade Stand.
 
@@ -38,6 +38,17 @@ ports, runtime fingerprint).
 FreeToken 0.2.1 through the fork's lemond on :13606: pull, load pinned to PCI index 4 (185 s),
 chat 44-47 tok/s decode via `/api/v1/chat/completions`, unload frees the card and the port; a
 missing checkpoint is refused at pull.
+
+## Verified (2026-12-07, t440, Lemonade v2026.50.7)
+
+`make-adapter --lemonade-src <v2026.50.7 checkout>` for `lemonade-burn`, `lemonade-burn-cuda` and `nautistrata` builds into
+`lemond` and runs: pull, load, chat, unload (VRAM back to idle) through lemond for each. What changed against 2026.43.x:
+
+- the descriptor gained `about` (author, publisher, licence per backend) between `support` and `supported_modes`: the generator
+  now writes it (optional spec fields `about`, `author`, `license`, `project_url`); nothing else in the backend API had to change;
+- optional spec field `bundle_layout: true`: the backend puts `<root>/lib` on `LD_LIBRARY_PATH` and `<root>/cuda-path` in `CUDA_PATH`
+  for an engine installed as `<root>/bin/<engine>` (NVRTC and libdevice for lemonade-burn's CUDA path);
+- `lemonade-burn-cuda` and `nautistrata` are now native-backend specs (no `{ctx}` / `{gpu_uuids}`, which only the adapter plane fills).
 
 ## Licence
 
