@@ -52,8 +52,8 @@
   },
   "completion": true,
   "notes": [
-    "Native backend for the launch fork (Lemonade v2026.50.7). `nautistrata-serve` ships in the bundle (Nauti-Strata tools/lemonade/nautistrata-serve): it writes strata-poly's run config for the GGUF and starts Nauti-Strata's OpenAI server (terminal/serve/server.py) on the port lemond picked.",
-    "{model} is the GGUF. The model's HF tokenizer files (vocab.json, merges.txt, tokenizer.json) must sit in a `tokenizer/` folder beside it, or NAUTISTRATA_TOKENIZER names the folder.",
+    "Native backend for the launch fork (Lemonade v2026.50.7). `nautistrata-serve` ships in the bundle (Nauti-Strata tools/lemonade/nautistrata-serve): it writes strata-poly's run config for the GGUF and starts Nauti-Strata's OpenAI server (terminal/serve/server.py, which reports owned_by=polystrata on /v1/models) on the port lemond picked.",
+    "{model} is the GGUF. The tokenizer is written from the GGUF into ~/.cache/nautistrata/ on first load (a tokenizer/ folder beside the GGUF, or NAUTISTRATA_TOKENIZER, overrides it).",
     "Families by general.architecture (src/poly/engine.cpp): qwen35moe, qwen4exp, lfm2moe, flint, kolibri1 and others; not every GGUF loads."
   ]
 }
