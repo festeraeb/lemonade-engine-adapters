@@ -3,7 +3,7 @@
 
   lemonade-p100 check                     cards, driver, engines, service
   lemonade-p100 which MODEL.gguf          the engine that suits the file, and why
-  lemonade-p100 add NAME MODEL.gguf       register the file as user.NAME  [--engine E] [--card 0|1] [--ctx 8192] [--load]
+  lemonade-p100 add NAME MODEL.gguf       register the file as NAME  [--engine E] [--card 0|1] [--ctx 8192] [--load]
 
 It talks to Lemonade on this machine only (127.0.0.1) and sends nothing anywhere else.
 """
@@ -49,8 +49,8 @@ def gguf(path):
         u("I"); u("Q"); n = u("Q")
         for _ in range(n):
             k = text(); v = value(u("I"))
-            if k in ("general.architecture", "general.name", "split.count") or k.endswith((".context_length", ".expert_count")): want[k] = v
-            if k.startswith("tokenizer."): break
+            if k in ("general.architecture", "general.name", "split.count", "tokenizer.ggml.pre") or k.endswith((".context_length", ".expert_count")): want[k] = v
+            if k == "tokenizer.ggml.pre": break
     return want
 
 def parts(path):
@@ -67,12 +67,24 @@ def choose(path):
     arch = h.get("general.architecture") or "?"; mb = sum(os.path.getsize(p) for p in files) // 1048576
     n = sum(1 for c in cards() if c["mb"] >= 15000); one, two = CARD_MB - KEEP_MB, 2 * (CARD_MB - KEEP_MB)
     facts = {"family": arch, "size_mb": mb, "first": files[0], "p100_cards": n, "context": next((v for k, v in h.items() if k.endswith(".context_length")), None)}
-    table = json.load(open(f"{ROOT}/families.json"))
+    table = json.load(open(f"{ROOT}/families.json")); facts["pre"] = h.get("tokenizer.ggml.pre")
     for r in table["rules"]:
-        if arch in r["families"] and (mb <= r["max_mb"]) and n >= r["cards"]: return r["engine"], r["why"], facts
-    if mb <= one: return "llama", "it fits on one card; llama.cpp knows most families (this one was not measured here)", facts
-    if n > 1 and mb <= two: return "llama-2", "it needs both cards; llama.cpp puts half of the layers on each (not measured with this family)", facts
-    return "strata", "it is larger than the cards together; Nauti-Strata keeps the rest in RAM (only for families it knows, and it needs the RAM)", facts
+        if arch in r["families"] and r["min_mb"] <= mb <= r["max_mb"] and n >= r["cards"]: return r["engine"], r["why"], facts
+    unmeasured = "not measured with this family and size"
+    if not refused("llama", facts):
+        if mb <= one: return "llama", f"it fits on one card; {unmeasured}", facts
+        if n > 1 and mb <= two: return "llama-2", f"it needs both cards, half of the layers on each; {unmeasured}", facts
+    if not refused("strata", facts): return "strata", f"what does not fit on the card stays in RAM; {unmeasured}", facts
+    return None, refused("llama", facts) or f"it is larger than the {n} card(s) here, and only Nauti-Strata's families can keep a part in RAM", facts
+
+def refused(engine, facts):
+    """Why this engine must not get this file; None when nothing speaks against it."""
+    table = json.load(open(f"{ROOT}/families.json")); arch, base = facts["family"], engine.removesuffix("-2")
+    for r in table["refuse"]:
+        if r["engine"] == engine and r["family"] == arch and facts["size_mb"] >= r["min_mb"]: return r["why"]
+    if arch not in table["engine_families"].get(base, [arch]): return f"{base} does not know the family {arch}"
+    if base == "llama" and facts.get("pre") and facts["pre"] not in table["llama_pre"]: return f"this llama.cpp is older than the file's tokenizer ({facts['pre']})"
+    return None
 
 def check():
     ok = True
@@ -83,16 +95,16 @@ def check():
     for x in c: print(f"        card {x['index']}: {x['name']}, {x['mb']} MB, {x['used']} MB in use")
     if c and int(c[0]["driver"].split(".")[0]) < 550: say(False, "a driver of 550 or newer (CUDA 12.4)")
     if c and int(c[0]["driver"].split(".")[0]) > 580: say(False, "driver 580 is the last one that knows a P100")
-    seen = set()
+    seen = {}
     for name, s in specs().items():
         b = s["binary"]
-        if b in seen: continue
-        seen.add(b)
+        if b in seen: say(seen[b], f"engine {name}: the same program"); continue
+        seen[b] = os.path.exists(b)
         if not os.path.exists(b): say(False, f"engine {name}: {b}"); continue
         exe = b if not b.endswith("nautistrata-serve") else os.path.join(os.path.dirname(b), "strata-poly")
         env = dict(os.environ, LD_LIBRARY_PATH=s["env"].get("LD_LIBRARY_PATH") or os.path.join(os.path.dirname(os.path.dirname(b)), "cuda12-libs"))
         _, out = run("ldd", exe, env=env); lost = [l.split()[0] for l in out.splitlines() if "not found" in l]
-        say(not lost, f"engine {name}" + (": libraries missing: " + ", ".join(lost) if lost else ""))
+        seen[b] = not lost; say(not lost, f"engine {name}" + (": libraries missing: " + ", ".join(lost) if lost else ""))
     code, out = run("lemonade", "status"); say(code == 0, "Lemonade answers" if code == 0 else "Lemonade does not answer (systemctl status lemond)")
     return 0 if ok else 1
 
@@ -100,7 +112,10 @@ def add(a):
     engine, why, facts = choose(a.model)
     if a.engine: engine, why = a.engine, "asked for by you"
     s = specs()
+    if not engine: print(f"{facts['family']}, {facts['size_mb']} MB: no engine of this package fits: {why}", file=sys.stderr); return 2
     if engine not in s: print(f"no engine {engine}; there are: {', '.join(s)}", file=sys.stderr); return 2
+    no = refused(engine, facts)
+    if no: print(f"{facts['family']}, {facts['size_mb']} MB: not with {engine}: {no}", file=sys.stderr); return 2
     print(f"{facts['family']}, {facts['size_mb']} MB -> {engine}: {why}")
     model = "user." + a.name
     code, out = run("lemonade", "pull", model, "--checkpoint", "main", f"{engine}::{facts['first']}", "--recipe", "adapter", "--label", "chat")
@@ -120,7 +135,7 @@ def main():
     try:
         if a.what == "check": return check()
         if a.what == "add": return add(a)
-        e, why, facts = choose(a.model); print(f"{facts['family']}, {facts['size_mb']} MB, {facts['p100_cards']} card(s) with 16 GB\n{e}: {why}"); return 0
+        e, why, facts = choose(a.model); print(f"{facts['family']}, {facts['size_mb']} MB, {facts['p100_cards']} card(s) with 16 GB\n{e or 'no engine of this package fits'}: {why}"); return 0 if e else 2
     except (OSError, ValueError, KeyError, struct.error) as e:
         print(f"lemonade-p100: {e}", file=sys.stderr); return 2
 

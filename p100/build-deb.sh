@@ -34,7 +34,7 @@ for d, _, fs in os.walk(sys.argv[1]):
         print("paths made neutral:", os.path.relpath(p, sys.argv[1]))
 PY
 cp -r "$H/adapters" "$H/families.json" "$P/"; install -m755 "$H/lemonade-p100" "$R/usr/bin/"; install -m644 "$H/lemond-p100.conf" "$R/usr/lib/systemd/system/lemond.service.d/p100.conf"
-cp -r "$H/README.md" "$H/copyright" "$H/licences" "$R/usr/share/doc/lemonade-engines-p100/"
+cp -r "$H/README.md" "$H/copyright" "$H/licences" "$H/Dockerfile" "$R/usr/share/doc/lemonade-engines-p100/"
 install -m755 "$H"/debian/post* "$R/DEBIAN/"
 cat > "$R/DEBIAN/control" <<C
 Package: lemonade-engines-p100
