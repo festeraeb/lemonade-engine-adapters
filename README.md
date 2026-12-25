@@ -1,5 +1,9 @@
 # lemonade-engine-adapters
 
+> **Tesla P100 on Debian 13:** this branch, `karik`, holds a Lemonade package with three engines for P100 cards.
+> Downloads: [release karik-p100-1](https://github.com/festeraeb/lemonade-engine-adapters/releases/tag/karik-p100-1).
+> Instructions, measured speeds and what is not tested yet: [p100/README.md](p100/README.md).
+
 One JSON spec per engine, turned into a native backend for our Lemonade fork ([Iced Lemon Cake](https://github.com/festeraeb/lemonade-iced-lemcake),
 Lemonade 2026.43.x backend API; regenerated against v2026.50.7 on 2026-12-07, see below). The engine
 then lists in `lemonade backends`, registers with `/api/v1/pull`, loads, unloads and routes like

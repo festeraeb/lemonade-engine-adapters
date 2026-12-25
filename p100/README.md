@@ -32,7 +32,7 @@ The service runs as the user `lemonade` and cannot see `/home`: put models in a 
 | `burn-moe` | lemonade-burn, the build for older families | one | Qwen 3.6 MoE up to about 11 GB |
 
 `which` and `add` choose the engine from the measurements below, and say no, with the reason, where a file and an engine do not go together.
-`lemonade-p100 add ... --engine NAME --card 1 --ctx 16384` chooses by hand. 
+`lemonade-p100 add ... --engine NAME --card 1 --ctx 16384` chooses by hand.
 
 ## Measured
 
@@ -91,10 +91,22 @@ One model over both servers is not part of this package.
 
 ## What leaves the machine
 
-Nothing, once a model file is there: the engines listen on 127.0.0.1 only and Lemonade on 127.0.0.1:13305.
+Once a model file is there, nothing by itself: the engines listen on 127.0.0.1 only and Lemonade on 127.0.0.1:13305.
+Lemonade's network announcement and its check for newer models at every start are on in the official package and off in this one.
+Lemonade still goes to the internet when you ask it to, for example to search for or download a model.
+If you keep the settings of an earlier Lemonade, they win. Turn both off there:
+`lemonade config set broadcast=false auto_check_model_updates=false`
+
 No engine keeps questions or answers on disk with these settings. If you open Lemonade to your network, set
 `LEMONADE_API_KEY` in `/etc/default/lemond` first.
 This is software for trying models. It is not a medical device, and nothing here was tested on medical texts.
+
+## How it was built
+
+`lemonade-server` is Lemonade v2026.52.0 with `lemonade-2026.52.0.patch` (our engine adapter and a fix for failed loads), built with the project's own
+Debian files, cpp-httplib built in. In `defaults.json`, `broadcast` and `auto_check_model_updates` are false.
+`lemonade-engines-p100` is put together by `build-deb.sh`. The patch and the script are in the branch `karik` of
+https://github.com/festeraeb/lemonade-engine-adapters. Report problems with these packages there, not to the Lemonade project.
 
 ## Take it off again
 
