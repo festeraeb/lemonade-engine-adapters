@@ -1,0 +1,31 @@
+{
+  "rules": [
+    {
+      "families": [
+        "qwen4exp"
+      ],
+      "max_mb": 60000,
+      "cards": 1,
+      "engine": "strata",
+      "why": "measured on one P100: UD-IQ2_M writes 65 tokens/s, UD-Q4_K_XL (36 GB, the rest in RAM) 50 tokens/s"
+    },
+    {
+      "families": [
+        "qwen35moe"
+      ],
+      "max_mb": 13000,
+      "cards": 1,
+      "engine": "burn-moe",
+      "why": "measured: Qwen3.6-14B-A3B Q6_K writes 52 to 56 tokens/s on one P100"
+    },
+    {
+      "families": [
+        "qwen35moe"
+      ],
+      "max_mb": 28000,
+      "cards": 2,
+      "engine": "llama-2",
+      "why": "measured: Qwen3.6-35B-A3B Q5_K_M writes 65 tokens/s over two P100s"
+    }
+  ]
+}

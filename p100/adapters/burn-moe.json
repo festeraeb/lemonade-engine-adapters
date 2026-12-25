@@ -1,0 +1,42 @@
+{
+  "spec_version": 1,
+  "display_name": "lemonade-burn, Qwen 3.6 MoE and LFM2 MoE, one P100",
+  "binary": "/opt/lemonade-p100/engines/burn-moe/bin/lemonade-burn-server",
+  "args": [
+    "--model",
+    "{model_path}",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--ctx",
+    "{ctx}",
+    "--gpu",
+    "--whole-layers",
+    "--gpu-budget-mb",
+    "14500",
+    "--gpu-dense-mb",
+    "900",
+    "--threads",
+    "8"
+  ],
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+    "CUDA_VISIBLE_DEVICES": "{gpu_uuids}",
+    "LB_CUDA_DEVICE": "0",
+    "CUDA_PATH": "/opt/lemonade-p100/engines/burn-moe/cuda-path",
+    "LD_LIBRARY_PATH": "/opt/lemonade-p100/engines/burn-moe/lib"
+  },
+  "default_device_index": "0",
+  "ready": {
+    "path": "/health",
+    "timeout_s": 1800,
+    "json_field": "status",
+    "ready_values": [
+      "ok"
+    ],
+    "error_values": [
+      "error"
+    ]
+  }
+}

@@ -1,0 +1,127 @@
+#!/usr/bin/python3
+"""lemonade-p100: check this machine, choose an engine for a GGUF file, add it to Lemonade.
+
+  lemonade-p100 check                     cards, driver, engines, service
+  lemonade-p100 which MODEL.gguf          the engine that suits the file, and why
+  lemonade-p100 add NAME MODEL.gguf       register the file as user.NAME  [--engine E] [--card 0|1] [--ctx 8192] [--load]
+
+It talks to Lemonade on this machine only (127.0.0.1) and sends nothing anywhere else.
+"""
+import argparse, glob, json, os, re, struct, subprocess, sys
+# p4-ok: a small helper that ships inside the Debian package (Python is the only thing sure to be there)
+
+ROOT = os.environ.get("LEMONADE_P100_ROOT", "/opt/lemonade-p100")
+CARD_MB = 16276            # a Tesla P100 16 GB
+KEEP_MB = 2200             # conversation memory and working space beside the weights, one card
+
+def run(*a, env=None):
+    try:
+        r = subprocess.run(a, capture_output=True, text=True, timeout=60, env=env)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, str(e)
+
+def cards():
+    code, out = run("nvidia-smi", "--query-gpu=index,name,memory.total,memory.used,driver_version", "--format=csv,noheader,nounits")
+    if code: return []
+    rows = [[c.strip() for c in l.split(",")] for l in out.splitlines() if l.count(",") == 4]
+    return [{"index": int(i), "name": n, "mb": int(t), "used": int(u), "driver": d} for i, n, t, u, d in rows if t.isdigit() and u.isdigit()]
+
+def specs():
+    return {os.path.basename(p)[:-5]: json.load(open(p)) for p in sorted(glob.glob(f"{ROOT}/adapters/*.json"))}
+
+def gguf(path):
+    """The text values of a GGUF header that say what the model is; the tensors are not read."""
+    want = {}
+    with open(path, "rb") as f:
+        def u(fmt): return struct.unpack("<" + fmt, f.read(struct.calcsize("<" + fmt)))[0]
+        def text(): return f.read(u("Q")).decode("utf-8", "replace")
+        size = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
+        def value(t):
+            if t == 8: return text()
+            if t == 9:
+                et, n = u("I"), u("Q")
+                if et in size: f.seek(struct.calcsize("<" + size[et]) * n, 1); return None
+                for _ in range(n): value(et)
+                return None
+            return u(size[t])
+        if f.read(4) != b"GGUF": raise ValueError("this is not a GGUF file")
+        u("I"); u("Q"); n = u("Q")
+        for _ in range(n):
+            k = text(); v = value(u("I"))
+            if k in ("general.architecture", "general.name", "split.count") or k.endswith((".context_length", ".expert_count")): want[k] = v
+            if k.startswith("tokenizer."): break
+    return want
+
+def parts(path):
+    m = re.search(r"-(\d{5})-of-(\d{5})\.gguf$", path)
+    if not m: return [path]
+    all_ = [f"{path[:m.start()]}-{i:05d}-of-{m.group(2)}.gguf" for i in range(1, int(m.group(2)) + 1)]
+    gone = [p for p in all_ if not os.path.exists(p)]
+    if gone: raise ValueError("a part of the model is missing: " + os.path.basename(gone[0]))
+    return all_
+
+def choose(path):
+    """(engine, why, facts). The rules are the measurements in the README; what was not measured is said."""
+    files = parts(os.path.abspath(path)); h = gguf(files[0])
+    arch = h.get("general.architecture") or "?"; mb = sum(os.path.getsize(p) for p in files) // 1048576
+    n = sum(1 for c in cards() if c["mb"] >= 15000); one, two = CARD_MB - KEEP_MB, 2 * (CARD_MB - KEEP_MB)
+    facts = {"family": arch, "size_mb": mb, "first": files[0], "p100_cards": n, "context": next((v for k, v in h.items() if k.endswith(".context_length")), None)}
+    table = json.load(open(f"{ROOT}/families.json"))
+    for r in table["rules"]:
+        if arch in r["families"] and (mb <= r["max_mb"]) and n >= r["cards"]: return r["engine"], r["why"], facts
+    if mb <= one: return "llama", "it fits on one card; llama.cpp knows most families (this one was not measured here)", facts
+    if n > 1 and mb <= two: return "llama-2", "it needs both cards; llama.cpp puts half of the layers on each (not measured with this family)", facts
+    return "strata", "it is larger than the cards together; Nauti-Strata keeps the rest in RAM (only for families it knows, and it needs the RAM)", facts
+
+def check():
+    ok = True
+    def say(good, text):
+        nonlocal ok; ok = ok and good; print(("ok      " if good else "MISSING ") + text)
+    c = cards()
+    say(bool(c), f"NVIDIA driver {c[0]['driver']}" if c else "NVIDIA driver: nvidia-smi shows no card")
+    for x in c: print(f"        card {x['index']}: {x['name']}, {x['mb']} MB, {x['used']} MB in use")
+    if c and int(c[0]["driver"].split(".")[0]) < 550: say(False, "a driver of 550 or newer (CUDA 12.4)")
+    if c and int(c[0]["driver"].split(".")[0]) > 580: say(False, "driver 580 is the last one that knows a P100")
+    seen = set()
+    for name, s in specs().items():
+        b = s["binary"]
+        if b in seen: continue
+        seen.add(b)
+        if not os.path.exists(b): say(False, f"engine {name}: {b}"); continue
+        exe = b if not b.endswith("nautistrata-serve") else os.path.join(os.path.dirname(b), "strata-poly")
+        env = dict(os.environ, LD_LIBRARY_PATH=s["env"].get("LD_LIBRARY_PATH") or os.path.join(os.path.dirname(os.path.dirname(b)), "cuda12-libs"))
+        _, out = run("ldd", exe, env=env); lost = [l.split()[0] for l in out.splitlines() if "not found" in l]
+        say(not lost, f"engine {name}" + (": libraries missing: " + ", ".join(lost) if lost else ""))
+    code, out = run("lemonade", "status"); say(code == 0, "Lemonade answers" if code == 0 else "Lemonade does not answer (systemctl status lemond)")
+    return 0 if ok else 1
+
+def add(a):
+    engine, why, facts = choose(a.model)
+    if a.engine: engine, why = a.engine, "asked for by you"
+    s = specs()
+    if engine not in s: print(f"no engine {engine}; there are: {', '.join(s)}", file=sys.stderr); return 2
+    print(f"{facts['family']}, {facts['size_mb']} MB -> {engine}: {why}")
+    model = "user." + a.name
+    code, out = run("lemonade", "pull", model, "--checkpoint", "main", f"{engine}::{facts['first']}", "--recipe", "adapter", "--label", "chat")
+    print(out)
+    if code: return code
+    words = ["lemonade", "load", model, "--ctx-size", str(a.ctx), "--save-options"] + ([] if engine.endswith("-2") else ["--adapter-device", str(a.card)])
+    if not a.load: print("load it with:  " + " ".join(words)); return 0
+    return subprocess.call(words)
+
+def main():
+    p = argparse.ArgumentParser(prog="lemonade-p100", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    q = p.add_subparsers(dest="what", required=True); q.add_parser("check")
+    w = q.add_parser("which"); w.add_argument("model")
+    d = q.add_parser("add"); d.add_argument("name"); d.add_argument("model"); d.add_argument("--engine"); d.add_argument("--card", type=int, default=0)
+    d.add_argument("--ctx", type=int, default=8192); d.add_argument("--load", action="store_true")
+    a = p.parse_args()
+    try:
+        if a.what == "check": return check()
+        if a.what == "add": return add(a)
+        e, why, facts = choose(a.model); print(f"{facts['family']}, {facts['size_mb']} MB, {facts['p100_cards']} card(s) with 16 GB\n{e}: {why}"); return 0
+    except (OSError, ValueError, KeyError, struct.error) as e:
+        print(f"lemonade-p100: {e}", file=sys.stderr); return 2
+
+if __name__ == "__main__": sys.exit(main())
