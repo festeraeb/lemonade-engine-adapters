@@ -1,0 +1,3 @@
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; systemctl try-restart lemond.service || true; fi

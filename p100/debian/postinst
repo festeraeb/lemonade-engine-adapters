@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; systemctl try-restart lemond.service || true; fi
+    echo "lemonade-engines-p100: next step:  lemonade-p100 check"
+fi

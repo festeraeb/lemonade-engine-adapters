@@ -1,0 +1,8 @@
+This package contains work under these licences. The full texts are in /usr/share/common-licenses or beside each engine.
+
+lemonade-burn      (engines/burn, engines/burn-moe)   MIT or Apache-2.0, the lemonade-burn authors
+Nauti-Strata       (engines/nauti-strata)             MIT, Niko1221 and the Strata contributors
+llama.cpp          (engines/llama-p100)               MIT, the ggml authors
+  with the patches of shinbunbun/llama-cpp-p100-patches, MIT
+NVIDIA CUDA runtime: libcudart, libcublas, libcublasLt, libnvrtc, libnvrtc-builtins and libdevice,
+  unchanged, under the NVIDIA CUDA Toolkit End User License Agreement (its list of redistributable files)

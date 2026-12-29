@@ -1,0 +1,41 @@
+{
+  "spec_version": 1,
+  "display_name": "llama.cpp with the P100 patches, one model over both P100s",
+  "binary": "/opt/lemonade-p100/engines/llama-p100/bin/llama-server",
+  "args": [
+    "-m",
+    "{model_path}",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "-c",
+    "{ctx}",
+    "-ngl",
+    "99",
+    "-np",
+    "1",
+    "-fa",
+    "on",
+    "--jinja",
+    "-sm",
+    "layer"
+  ],
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+    "CUDA_VISIBLE_DEVICES": "0,1",
+    "LD_LIBRARY_PATH": "/opt/lemonade-p100/engines/llama-p100/bin:/opt/lemonade-p100/engines/llama-p100/cuda12-libs"
+  },
+  "default_device_index": "0",
+  "ready": {
+    "path": "/health",
+    "timeout_s": 1800,
+    "json_field": "status",
+    "ready_values": [
+      "ok"
+    ],
+    "error_values": [
+      "error"
+    ]
+  }
+}

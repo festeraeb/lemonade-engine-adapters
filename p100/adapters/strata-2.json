@@ -1,0 +1,33 @@
+{
+  "spec_version": 1,
+  "display_name": "Nauti-Strata, one model over both P100s",
+  "binary": "/opt/lemonade-p100/engines/nauti-strata/bin/nautistrata-serve",
+  "args": [
+    "--model",
+    "{model_path}",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--ctx",
+    "{ctx}",
+    "--gpu",
+    "0,1"
+  ],
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+    "CUDA_VISIBLE_DEVICES": "0,1"
+  },
+  "default_device_index": "0",
+  "ready": {
+    "path": "/health",
+    "timeout_s": 1800,
+    "json_field": "status",
+    "ready_values": [
+      "ok"
+    ],
+    "error_values": [
+      "error"
+    ]
+  }
+}
