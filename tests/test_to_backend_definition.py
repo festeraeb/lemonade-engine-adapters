@@ -18,16 +18,22 @@ def flat(definition):
     return [a for record in definition["launch"]["argv"] for a in record["args"]]
 
 
+def with_recipe():
+    """Specs without a recipe run on the adapter backend only and have no definition."""
+    paths = sorted((ROOT / "engines").glob("*.json"))
+    return [p for p in paths if "recipe" in json.loads(p.read_text())]
+
+
 class Convert(unittest.TestCase):
     def test_committed_definitions_are_current(self):
-        for path in sorted((ROOT / "engines").glob("*.json")):
+        for path in with_recipe():
             with self.subTest(spec=path.name):
                 s = json.loads(path.read_text())
                 target = ROOT / "backends.d" / f"{s['recipe']}.json"
                 self.assertEqual(target.read_text(), tbd.render(tbd.convert(s)))
 
     def test_no_hooks_and_external_only(self):
-        for path in sorted((ROOT / "engines").glob("*.json")):
+        for path in with_recipe():
             d = tbd.convert(json.loads(path.read_text()))
             with self.subTest(spec=path.name):
                 self.assertEqual(d["schema_version"], 1)

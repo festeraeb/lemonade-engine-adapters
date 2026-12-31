@@ -310,6 +310,9 @@ def main():
     stale = 0
     for path in paths:
         spec = json.loads(path.read_text())
+        if args.all and "recipe" not in spec:
+            print(f"skipped {path.name}: no recipe, for the adapter backend only", file=sys.stderr)
+            continue
         text = render(convert(spec))
         name = spec["recipe"] + ".json"
         if args.check:
